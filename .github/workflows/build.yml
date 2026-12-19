@@ -1,0 +1,54 @@
+name: Build APK from ZIP
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Find and unzip the project
+        run: |
+          ZIP=$(find . -maxdepth 2 -iname '*.zip' -not -path './work/*' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "No .zip file found in the repo. Upload MallNavigator-APK-project.zip to the repo root."
+            exit 1
+          fi
+          echo "Using zip: $ZIP"
+          mkdir -p work
+          unzip -q -o "$ZIP" -d work
+          SETTINGS=$(find work -name 'settings.gradle' | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle not found inside the zip."
+            exit 1
+          fi
+          ROOT=$(dirname "$SETTINGS")
+          echo "Project root: $ROOT"
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          ls -la "$ROOT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MallNavigator-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
